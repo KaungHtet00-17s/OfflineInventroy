@@ -16,6 +16,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -28,14 +29,19 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.offlineinventoy.R
 import com.example.offlineinventoy.ui.components.formatDateTime
+import com.example.offlineinventoy.ui.scanner.BarcodeScannerDialog
+import kotlinx.coroutines.launch
 
 @Composable
 fun StocktakeScreen(
@@ -44,7 +50,9 @@ fun StocktakeScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
     var notes by remember { mutableStateOf("") }
+    var showScanner by remember { mutableStateOf(false) }
 
     val productNamesById = remember(state.products) {
         state.products.associate { it.productId to it.name }
@@ -101,6 +109,18 @@ fun StocktakeScreen(
                                 Text("Reconcile (${state.draftCounts.size})")
                             }
                             OutlinedButton(
+                                onClick = { showScanner = true }
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_qr_code_scanner),
+                                    contentDescription = null
+                                )
+                                Text(
+                                    text = "Scan",
+                                    modifier = Modifier.padding(start = 6.dp)
+                                )
+                            }
+                            OutlinedButton(
                                 onClick = {
                                     viewModel.clearDraft()
                                     notes = ""
@@ -113,7 +133,7 @@ fun StocktakeScreen(
                     }
                 }
 
-                items(state.products, key = { it.productId }) { product ->
+                items(state.products, key = { "product_${it.productId}" }) { product ->
                     val counted = state.draftCounts[product.productId]
                     val variance = counted?.let { it - product.totalStock }
 
@@ -179,7 +199,7 @@ fun StocktakeScreen(
                             fontWeight = FontWeight.SemiBold
                         )
                     }
-                    items(state.auditLogs.take(20), key = { it.auditId }) { log ->
+                    items(state.auditLogs.take(20), key = { "audit_${it.auditId}" }) { log ->
                         val productName = productNamesById[log.productId] ?: "Product #${log.productId}"
                         val prefix = if (log.variance > 0) "+" else ""
                         Card(modifier = Modifier.fillMaxWidth()) {
@@ -211,5 +231,29 @@ fun StocktakeScreen(
                 }
             }
         }
+    }
+
+    if (showScanner) {
+        BarcodeScannerDialog(
+            title = "Scan Item to Count",
+            onBarcodeScanned = { code ->
+                showScanner = false
+                val product = state.products.firstOrNull {
+                    it.sku.equals(code, ignoreCase = true)
+                }
+                if (product != null) {
+                    val nextCount = (state.draftCounts[product.productId] ?: 0) + 1
+                    viewModel.setCountedQuantity(product.productId, nextCount)
+                    scope.launch {
+                        snackbarHostState.showSnackbar("Counted ${product.name}: $nextCount")
+                    }
+                } else {
+                    scope.launch {
+                        snackbarHostState.showSnackbar("No product found with SKU \"$code\"")
+                    }
+                }
+            },
+            onDismiss = { showScanner = false }
+        )
     }
 }

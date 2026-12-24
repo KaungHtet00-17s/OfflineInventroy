@@ -53,6 +53,7 @@ import com.example.offlineinventoy.ui.components.BatchEditorDialog
 import com.example.offlineinventoy.ui.components.ExpiryDatePickerField
 import com.example.offlineinventoy.ui.components.daysUntil
 import com.example.offlineinventoy.ui.components.formatDate
+import com.example.offlineinventoy.ui.scanner.BarcodeScannerDialog
 
 @Composable
 fun InventoryScreen(
@@ -68,6 +69,7 @@ fun InventoryScreen(
     var addingBatchForProduct by remember { mutableStateOf<Product?>(null) }
     var editingBatchPair by remember { mutableStateOf<Pair<Product, Batch>?>(null) }
     var deductingForProduct by remember { mutableStateOf<Product?>(null) }
+    var showSearchScanner by remember { mutableStateOf(false) }
 
     LaunchedEffect(state.message, state.errorMessage) {
         val text = state.errorMessage ?: state.message ?: return@LaunchedEffect
@@ -102,6 +104,14 @@ fun InventoryScreen(
                 onValueChange = viewModel::onSearchQueryChange,
                 label = { Text("Search name, SKU, or category") },
                 singleLine = true,
+                trailingIcon = {
+                    IconButton(onClick = { showSearchScanner = true }) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_qr_code_scanner),
+                            contentDescription = "Scan barcode to search"
+                        )
+                    }
+                },
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 12.dp)
@@ -277,6 +287,17 @@ fun InventoryScreen(
                 viewModel.deductStock(product.productId, qty)
                 deductingForProduct = null
             }
+        )
+    }
+
+    if (showSearchScanner) {
+        BarcodeScannerDialog(
+            title = "Scan Barcode to Search",
+            onBarcodeScanned = { code ->
+                viewModel.onSearchQueryChange(code)
+                showSearchScanner = false
+            },
+            onDismiss = { showSearchScanner = false }
         )
     }
 }
@@ -478,6 +499,7 @@ private fun ProductEditorDialog(
     var initialReminderDays by remember { mutableStateOf("7") }
 
     var errorText by remember { mutableStateOf<String?>(null) }
+    var showSkuScanner by remember { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -507,6 +529,14 @@ private fun ProductEditorDialog(
                     },
                     label = { Text("SKU / Barcode *") },
                     singleLine = true,
+                    trailingIcon = {
+                        IconButton(onClick = { showSkuScanner = true }) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_qr_code_scanner),
+                                contentDescription = "Scan barcode for SKU"
+                            )
+                        }
+                    },
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
@@ -647,6 +677,18 @@ private fun ProductEditorDialog(
             }
         }
     )
+
+    if (showSkuScanner) {
+        BarcodeScannerDialog(
+            title = "Scan Product Barcode",
+            onBarcodeScanned = { code ->
+                sku = code
+                errorText = null
+                showSkuScanner = false
+            },
+            onDismiss = { showSkuScanner = false }
+        )
+    }
 }
 
 @Composable
